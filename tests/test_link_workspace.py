@@ -18,6 +18,7 @@ import link_db
 import link_activity
 import link_review
 import link_pipeline
+import link_preload
 import link_workspace
 import store
 import survey
@@ -274,6 +275,71 @@ class LinkWorkbenchTests(unittest.TestCase):
         self.assertEqual([row["linkage_id"] for row in partial["linkages"]],matches)
         self.assertEqual(link_pipeline.status("r",search="")["total"],len(ids))
 
+    def test_preload_does_not_block_pages_and_sorts_all_points_before_paging(self):
+        ids = self.candidates(["linked"] * 54)
+        with closing(link_db.connect()) as db, db:
+            db.executemany("UPDATE linkages SET n_obs=?,n_nights=? WHERE linkage_id=?",
+                           [(12,3,ids[-3]),(12,4,ids[-2]),(15,3,ids[-1])])
+        entered, release = Event(), Event()
+        with closing(link_preload.LinkagePreload()) as reader:
+            store_batch = reader._store
+            def block_first_batch(rows, **kwargs):
+                entered.set()
+                if not release.wait(5):
+                    raise TimeoutError("foreground page was blocked by preloading")
+                store_batch(rows, **kwargs)
+            with patch.object(reader,"_store",side_effect=block_first_batch):
+                try:
+                    first = link_pipeline.status("r",sort="points",preload=reader)
+                    self.assertTrue(entered.wait(3))
+                    self.assertEqual(first["preload"]["state"],"loading")
+                    self.assertEqual([r["linkage_id"] for r in first["linkages"][:3]],ids[-3:][::-1])
+                    second = link_pipeline.status("r",offset=50,sort="points",preload=reader)
+                    self.assertEqual(len(second["linkages"]),4)
+                    self.assertEqual(link_workspace.detail(ids[0],preload=reader)["linkage_id"],ids[0])
+                finally:
+                    release.set()
+                reader._thread.join(5)
+            self.assertEqual(reader.progress(),dict(state="ready",loaded=54,total=54))
+            with closing(link_db.connect()) as db:
+                sql = []
+                db.set_trace_callback(sql.append)
+                for cold in (first,second):
+                    hot = link_db.overview(db,run="r",offset=cold["offset"],sort="points",preload=reader)
+                    self.assertEqual(hot["linkages"],cold["linkages"])
+                self.assertIsNotNone(reader.record(db,ids[0]))
+                self.assertFalse(any("orbit_result" in query for query in sql))
+            self.assertEqual(link_workspace.detail(ids[0],preload=reader),link_workspace.detail(ids[0]))
+
+    def test_preload_replays_changes_during_scan_and_invalidates_same_second_edits(self):
+        first,second = self.candidates(["linked","linked"])
+        with closing(link_preload.LinkagePreload()) as reader:
+            store_batch = reader._store
+            def edit_during_read(rows, **kwargs):
+                if not kwargs.get("changed"):
+                    with closing(link_db.connect()) as writer, writer:
+                        writer.execute("UPDATE linkages SET status='query_error' WHERE linkage_id=?", (first,))
+                        writer.execute("DELETE FROM run_links WHERE linkage_id=?", (second,))
+                store_batch(rows, **kwargs)
+            with patch.object(reader,"_store",side_effect=edit_during_read):
+                link_pipeline.status("r",preload=reader)
+                reader._thread.join(5)
+            self.assertEqual(reader.progress()["state"],"ready")
+            self.assertEqual(link_workspace.detail(first,preload=reader)["status"],"query_error")
+            with closing(link_db.connect()) as db:
+                self.assertEqual(reader.ordered_ids(db,"r","points","all",50,0),[first])
+                with db:
+                    db.execute("UPDATE linkages SET evidence=? WHERE linkage_id=?", ('{"status":"updated"}',first))
+                self.assertIsNone(reader.record(db,first))
+                self.assertEqual(link_workspace.detail(first,preload=reader)["evidence"],{"status":"updated"})
+                link_pipeline.status("r",preload=reader)
+                reader._thread.join(5)
+                self.assertEqual(json.loads(reader.record(db,first)["evidence"]),{"status":"updated"})
+                for sort in link_db.SORTS:
+                    cold = link_db.overview(db,run="r",sort=sort,status="error")
+                    hot = link_db.overview(db,run="r",sort=sort,status="error",preload=reader)
+                    self.assertEqual(hot["linkages"],cold["linkages"])
+
     def test_status_sort_counts_and_safe_log_http_routes(self):
         ids=self.candidates(["linked","review_error","confirmed_unmatched","query_error","pixel_vetoed"])
         log = link_activity.directory()
@@ -289,6 +355,9 @@ class LinkWorkbenchTests(unittest.TestCase):
                     with urlopen(base+path,timeout=5) as response:
                         return json.load(response)
                 data=get("/api/linkages?run=r&status=error&sort=rms")
+                self.assertEqual(data["preload"]["total"],len(ids))
+                self.assertEqual(get("/api/linkages/preload")["total"],len(ids))
+                self.assertEqual(get("/api/linkages?run=r&sort=points")["total"],len(ids))
                 self.assertIn("storage",data)
                 with patch("catalog_view.usage",side_effect=AssertionError("blocked on storage")):
                     quick=get("/api/linkages?run=r&status=error&sort=rms&usage=0")

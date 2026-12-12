@@ -106,6 +106,9 @@
 .panel-head { background:var(--panel-alt); border-radius:9px 9px 0 0; }
 .count { color:var(--accent); }
 .queue>*:not(.panel-head) { margin-inline:14px; }
+.queue .panel-head,.queue-info { flex-wrap:wrap; }
+.queue-info { display:flex; align-items:center; gap:4px 9px; margin-left:auto; justify-content:flex-end; }
+.queue-info #preload { font-size:11px; white-space:nowrap; color:var(--tone,var(--muted)); }
 .chips { display:flex; flex-wrap:wrap; gap:5px; padding-top:13px; }
 .chip { display:inline-flex; align-items:center; gap:5px; padding:4px 8px; border:1px solid var(--line); border-radius:20px; color:#b9c7ce; font-size:11px; }
 .chip b { font:11px var(--mono); color:var(--quiet); }

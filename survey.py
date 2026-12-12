@@ -23,7 +23,7 @@ import store
 import transfers
 import sol_traffic
 
-CROSS_NIGHT_VERSION = 5
+CROSS_NIGHT_VERSION = 6
 
 
 def options(args):
@@ -126,11 +126,17 @@ class ViewerServer(ThreadingHTTPServer):
         super().server_bind()
 
     def __init__(self, address):
+        from link_preload import LinkagePreload
+        self.linkage_preload = LinkagePreload()
         super().__init__(address, Viewer)
         self.launch_lock = Lock()
         self.launches = {}
         self.verify_lock = Lock()
         self.verifying = set()
+
+    def server_close(self):
+        super().server_close()
+        self.linkage_preload.close()
 
     def _run_candidate_check(self, group, candidate, operation):
         gid = store.identifier(group)
@@ -272,6 +278,8 @@ class Viewer(BaseHTTPRequestHandler):
         path = url.path
         if path == "/api/version":
             return self.respond_json({"app":"panstarrs-workbench","cross_night":CROSS_NIGHT_VERSION,"candidate_credit":1,"historical_review":1})
+        if path == "/api/linkages/preload":
+            return self.respond_json(self.server.linkage_preload.progress())
         if path == "/api/linkages/log-download":
             import link_activity
             category = parse_qs(url.query).get("category",["all"])[0]
@@ -307,14 +315,15 @@ class Viewer(BaseHTTPRequestHandler):
                     data = candidate_credit.read(params.get("id",[None])[0],params.get("group",[None])[0],
                                                  params.get("candidate",[None])[0])
                 elif path=="/api/linkage":
-                    data = link_workspace.detail(params.get("id",[""])[0])
+                    data = link_workspace.detail(params.get("id",[""])[0],preload=self.server.linkage_preload)
                 elif path=="/api/linkages/logs":
                     data = link_workspace.tail_logs(params.get("category",["all"])[0],int(params.get("tail",["80"])[0]))
                 else:
                     data = link_workspace.page(params.get("run",[None])[0],int(params.get("offset",["0"])[0]),
                                                params.get("credit_role",["all"])[0],params.get("credit_status",["all"])[0],
                                                params.get("status",["all"])[0],params.get("sort",["priority"])[0],
-                                               include_usage=params.get("usage") != ["0"],search=params.get("q",[""])[0])
+                                               include_usage=params.get("usage") != ["0"],search=params.get("q",[""])[0],
+                                               preload=self.server.linkage_preload)
             except (ValueError,TypeError) as exc:
                 return self.respond_json({"error":str(exc)},400)
             except FileNotFoundError:

@@ -26,6 +26,7 @@ SORTS = {
     "priority": """CASE l.status WHEN 'confirmed_unmatched' THEN 0 WHEN 'confirmed_itf_unmatched' THEN 0 WHEN 'precovered' THEN 1
                    WHEN 'linked' THEN 2 WHEN 'awaiting_sol' THEN 2 ELSE 3 END,
                    l.n_nights DESC,l.arc_days DESC,l.rms""",
+    "points": "l.n_obs DESC,l.n_nights DESC,l.rms",
     "rms": "l.rms ASC",
     "arc": "l.arc_days DESC",
     "updated": "l.updated DESC",
@@ -36,6 +37,16 @@ OUTCOME_FIELDS = ("new_designation", "discovery_credit", "linkage_credit", "meas
 OUTCOME_VALUES = tuple(f"json_extract(summary,'$.outcomes.{field}')" for field in OUTCOME_FIELDS)
 HAS_OUTCOMES = "(" + " OR ".join(value + ">0" for value in OUTCOME_VALUES) + ")"
 OVERVIEW_MMAP = "PRAGMA mmap_size=2147418112"
+
+QUEUE_FIELDS = """l.linkage_id,l.status,l.n_nights,l.n_obs,l.arc_days,l.rms,l.updated"""
+QUEUE_OBSERVATIONS = """
+    coalesce(json_array_length(l.orbit_result,'$.precovered'),0) precovered,
+    (SELECT json_group_array(DISTINCT json_extract(value,'$.source'))
+     FROM json_each(l.orbit_result,'$.epochs')) sources,
+    (SELECT json_group_array(DISTINCT json_extract(value,'$.night'))
+     FROM json_each(l.orbit_result,'$.epochs')) nights,
+    (SELECT json_group_array(DISTINCT json_extract(value,'$.night'))
+     FROM json_each(l.evidence,'$.epochs') WHERE json_extract(value,'$.images.warp') IS NOT NULL) image_nights"""
 
 
 SCHEMA = """
@@ -84,7 +95,7 @@ def connect():
     db = sqlite3.connect(store.DATA / "linkages.sqlite3", timeout=60)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
-    if db.execute("PRAGMA user_version").fetchone()[0] < 6:
+    if db.execute("PRAGMA user_version").fetchone()[0] < 7:
         try:
             with store.lock("link-schema"):
                 _upgrade(db)
@@ -204,6 +215,29 @@ def _upgrade(db):
         COMMIT;""")
     if db.execute("PRAGMA user_version").fetchone()[0] < 6:
         _overview_schema(db)
+    if db.execute("PRAGMA user_version").fetchone()[0] < 7:
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("DROP INDEX linkage_queue_fields")
+            db.execute("""CREATE INDEX linkage_queue_fields ON linkages
+                (linkage_id,status,n_nights,n_obs,arc_days,rms,updated)""")
+            # One change per ID, including deletions. A timestamp alone would
+            # miss reviews committed in the same second by another process.
+            db.execute("""CREATE TABLE linkage_changes(
+                revision INTEGER PRIMARY KEY AUTOINCREMENT, linkage_id TEXT NOT NULL UNIQUE)""")
+            for table in ("linkages", "run_links"):
+                for action, row in (("INSERT","NEW"), ("UPDATE","NEW"), ("DELETE","OLD")):
+                    db.execute(f"""CREATE TRIGGER track_{table}_{action} AFTER {action} ON {table}
+                        BEGIN
+                            DELETE FROM linkage_changes WHERE linkage_id={row}.linkage_id;
+                            INSERT INTO linkage_changes(linkage_id) VALUES({row}.linkage_id);
+                        END""")
+                db.execute(f"""CREATE TRIGGER track_{table}_old_id AFTER UPDATE OF linkage_id ON {table}
+                    WHEN OLD.linkage_id<>NEW.linkage_id BEGIN
+                        DELETE FROM linkage_changes WHERE linkage_id=OLD.linkage_id;
+                        INSERT INTO linkage_changes(linkage_id) VALUES(OLD.linkage_id);
+                    END""")
+            db.execute("PRAGMA user_version=7")
 
 
 def encode(value):
@@ -230,8 +264,11 @@ def save_fit(db, name, fit, *, min_nights=2):
     return gid
 
 
-def read_fit(db, gid):
-    row = db.execute("SELECT * FROM linkages WHERE linkage_id=?", (store.identifier(gid),)).fetchone()
+def read_fit(db, gid, *, preload=None):
+    gid = store.identifier(gid)
+    row = preload.record(db,gid) if preload is not None else None
+    if row is None:
+        row = db.execute("SELECT * FROM linkages WHERE linkage_id=?", (gid,)).fetchone()
     if row is None:
         raise FileNotFoundError(gid)
     data = dict(row)
@@ -240,9 +277,9 @@ def read_fit(db, gid):
     return data
 
 
-def linkage(db, gid):
+def linkage(db, gid, *, preload=None):
     import candidate_credit
-    data = read_fit(db,gid)
+    data = read_fit(db,gid,preload=preload)
     data["credit"] = candidate_credit.cross(db,data)
     return data
 
@@ -343,7 +380,7 @@ def _summaries(db):
     return counts, runs, queue_statuses, updates
 
 
-def _queue(db, run, offset, limit, credit_role, credit_status, status, sort, queue_statuses, search):
+def _queue(db, run, offset, limit, credit_role, credit_status, status, sort, queue_statuses, search, preload):
     scope = " FROM linkages l INDEXED BY linkage_queue_fields"
     outcome_scope = " FROM linkage_credit_index c INDEXED BY linkage_reported_outcomes"
     queue_stage = "l.status"
@@ -384,21 +421,30 @@ def _queue(db, run, offset, limit, credit_role, credit_status, status, sort, que
         values = STATUS_GROUPS[status]
         scope += (" AND " if predicates else " WHERE ") + queue_stage+" IN (" + ",".join("?" for _ in values) + ")"
         params.extend(values)
+    page_offset = offset
+    if preload is not None and not search and credit_status == "all" and offset < groups[status]:
+        # The reader maintains a sorted index for each batch. Recheck the short
+        # list against the live snapshot to retain current policy and credit.
+        page_ids = preload.ordered_ids(db, run, sort, status, limit, offset)
+        if page_ids is not None and len(page_ids) == min(limit,groups[status]-offset):
+            scope += (" WHERE " if not params else " AND ") + "linkage_id IN (" + ",".join("?" for _ in page_ids) + ")"
+            params.extend(page_ids)
+            page_offset = 0
     order = " ORDER BY " + SORTS[sort] + ",l.linkage_id"
-    page = "SELECT l.linkage_id,"+queue_stage+" AS queue_stage"+scope+order+" LIMIT ? OFFSET ?"
+    page = "SELECT "+QUEUE_FIELDS+","+queue_stage+" AS queue_stage"+scope+order+" LIMIT ? OFFSET ?"
     links = db.execute("WITH page AS MATERIALIZED ("+page+""")
-                       SELECT page.queue_stage,l.linkage_id,l.status,l.n_nights,l.n_obs,l.arc_days,l.rms,l.updated,c.summary,
-                       coalesce(json_array_length(l.orbit_result,'$.precovered'),0) precovered,
-                       (SELECT json_group_array(DISTINCT json_extract(value,'$.source'))
-                        FROM json_each(l.orbit_result,'$.epochs')) sources,
-                       (SELECT json_group_array(DISTINCT json_extract(value,'$.night'))
-                        FROM json_each(l.orbit_result,'$.epochs')) nights,
-                       (SELECT json_group_array(DISTINCT json_extract(value,'$.night'))
-                        FROM json_each(l.evidence,'$.epochs') WHERE json_extract(value,'$.images.warp') IS NOT NULL) image_nights
-                       FROM page JOIN linkages l USING(linkage_id) JOIN linkage_credit_index c USING(linkage_id)""" + order,
-                       [*params, limit, offset])
+                       SELECT l.*,c.summary FROM page l JOIN linkage_credit_index c USING(linkage_id)""" + order,
+                       [*params, limit, page_offset])
     items = [dict(r) for r in links]
+    ids = [item["linkage_id"] for item in items]
+    observations = preload.summaries(db,ids) if preload is not None and ids else None
+    if observations is None and ids:
+        slots = ",".join("?" for _ in ids)
+        observations = db.execute(f"""SELECT l.linkage_id,{QUEUE_OBSERVATIONS}
+            FROM linkages l WHERE l.linkage_id IN ({slots})""", ids)
+    by_id = {row["linkage_id"]:row for row in observations or ()}
     for item in items:
+        item.update(by_id[item["linkage_id"]])
         item["credit"] = json.loads(item.pop("summary"))
         for field in ("sources", "nights", "image_nights"):
             item[field] = json.loads(item[field])
@@ -408,7 +454,7 @@ def _queue(db, run, offset, limit, credit_role, credit_status, status, sort, que
 
 
 def overview(db, *, offset=0, limit=50, run=None, credit_role="all", credit_status="all",
-             status="all", sort="priority", search=""):
+             status="all", sort="priority", search="", preload=None):
     import candidate_credit
     if offset < 0 or not 1 <= limit <= 100:
         raise ValueError("轨链分页范围无效")
@@ -437,7 +483,9 @@ def overview(db, *, offset=0, limit=50, run=None, credit_role="all", credit_stat
             db.execute("BEGIN IMMEDIATE")
             candidate_credit.refresh_index(db)
         counts, runs, statuses, updates = _summaries(db)
-        data = _queue(db,run,offset,limit,credit_role,credit_status,status,sort,statuses,search)
+        data = _queue(db,run,offset,limit,credit_role,credit_status,status,sort,statuses,search,preload)
+        if preload is not None:
+            data["preload"] = preload.request(db, sum(statuses[""].values()))
         if updates:
             try:
                 db.executemany("INSERT OR REPLACE INTO link_overview_cache VALUES(?,?,?)",updates)

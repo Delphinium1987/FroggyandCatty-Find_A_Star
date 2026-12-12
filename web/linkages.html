@@ -66,9 +66,17 @@
     <div id="log-drawer" hidden><div class="log-tools"><label>日志流 <select id="log-filter"><option value="all">全部流</option><option value="link-run">轨道链接</option><option value="review-linkages">取图与 Sol</option><option value="catalog">星表摄取</option></select></label>
       <label class="check"><input type="checkbox" id="auto-scroll" checked>自动滚底</label><button class="button" id="copy-log">复制最近 80 行</button><a class="button" id="download-log" href="/api/linkages/log-download?category=all" download>下载当前任务完整日志</a></div><div id="log-lines" tabindex="0" aria-label="最近任务日志"></div></div></section>
   <div class="link-results">
-    <aside class="queue panel"><header class="panel-head"><h2>候选轨链队列</h2><span id="queue-count" class="count">—</span></header>
+    <aside class="queue panel"><header class="panel-head"><h2>候选轨链队列</h2>
+      <span class="queue-info"><small id="preload" hidden></small><span id="queue-count" class="count">—</span></span>
+    </header>
       <div id="filters" class="chips"></div>
-      <div class="queue-tools"><label>批次<select id="run-filter"></select></label><label>排序<select id="sort"><option value="priority">高价值优先</option><option value="rms">RMS 由低到高</option><option value="arc">弧长由长到短</option><option value="updated">最近更新</option></select></label></div>
+      <div class="queue-tools"><label>批次<select id="run-filter"></select></label><label>排序<select id="sort">
+        <option value="priority">高价值优先</option>
+        <option value="points">点数由多到少</option>
+        <option value="rms">RMS 由低到高</option>
+        <option value="arc">弧长由长到短</option>
+        <option value="updated">最近更新</option>
+      </select></label></div>
       <form id="queue-search" role="search" aria-label="候选轨链">
         <div class="search-field">
           <input id="linkage-search" type="search" aria-label="搜索轨链编号" placeholder="输入轨链编号或前缀" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">

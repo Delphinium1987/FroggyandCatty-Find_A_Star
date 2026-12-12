@@ -80,12 +80,15 @@ function utc(e) { return e.utc || new Date((e.jd_utc-2440587.5)*86400000).toISOS
 
 const params=new URLSearchParams(location.search);
 const requestedRun=params.get("run")||"";
+const requestedSort=params.get("sort");
+if(Array.from($("sort").options).some(o=>o.value===requestedSort)) $("sort").value=requestedSort;
 const searchField=$("linkage-search");
 let searchTerm=(params.get("q")||"").trim(), searchTimer=null;
 searchField.value=searchTerm;
 let run=/^[a-zA-Z0-9_-]{1,96}$/.test(requestedRun)?requestedRun:"";
 let lastPage=null, statusFilter="all", offset=0, pageRequest=0, logRequest=0, timer=null;
 let loadingUsage=false, nextUsageRead=0;
+let preloadTimer=null;
 let selected="", current=null, loadingId="", requestNumber=0, renderNumber=0;
 let epochs=[], epochIndex=0, blink=null, reviewRun="", initialForm=true, initialReview=true;
 let initialId=searchTerm ? null : params.get("control")==="shindo" ? "control-shindo" : params.get("id");
@@ -233,7 +236,32 @@ function renderReview(data) {
   $("retry").disabled=!(r?.retryable??r?.status_counts.error)||!!active||queued;
   closeOnStart("review",!!active||queued);
 }
+function renderPreload(progress) {
+  clearTimeout(preloadTimer);
+  const label=$("preload");
+  label.hidden=!progress?.total;
+  if(label.hidden) return;
+  const {state,loaded,total}=progress;
+  label.dataset.tone=state==="ready"?"ok":state==="error"?"warn":"";
+  label.title="全库轨链预读 "+count(loaded)+" / "+count(total);
+  if(state==="ready") put("preload","预读完成");
+  else if(state==="error") put("preload","预读待重试");
+  else if(loaded>=total) put("preload","更新索引中");
+  else put("preload","预读 "+Math.floor(loaded*100/total)+"%");
+  if(state==="loading") {
+    const seq=pageRequest;
+    preloadTimer=setTimeout(async()=>{
+      try {
+        const latest=await api("/api/linkages/preload");
+        if(seq===pageRequest && !document.hidden) renderPreload(latest);
+      } catch {
+        // The next scheduled queue refresh also includes the reader's progress.
+      }
+    },750);
+  }
+}
 function renderQueue(data) {
+  renderPreload(data.preload);
   const counts=data.status_counts;
   put("queue-count",count(counts.all)+" 条");
   const filters=$("filters");
@@ -306,7 +334,10 @@ function renderPage(data) {
   renderCatalog(data); renderRun(data); renderReview(data); renderQueue(data);
   if(initialId) {const id=initialId; initialId=null; choose(id); return;}
   if(searchTerm && selected && selected!=="control-shindo" && !data.linkages.some(row=>row.linkage_id===selected)) resetSelection();
-  if(!selected && data.linkages.length) choose((data.linkages.find(l=>exportable(l.status))||data.linkages[0]).linkage_id);
+  if(!selected && data.linkages.length) {
+    const preferred=$("sort").value!=="points" && data.linkages.find(l=>exportable(l.status));
+    choose((preferred||data.linkages[0]).linkage_id);
+  }
   else if(!selected) empty(data);
   else {
     const row=data.linkages.find(l=>l.linkage_id===selected);
@@ -389,9 +420,12 @@ function setFilter(value) {
   clearTimeout(searchTimer);
   searchTerm=searchField.value.trim();
   const url=new URL(location.href);
-  if((url.searchParams.get("run")||"")!==run || (url.searchParams.get("q")||"")!==searchTerm) {
+  const sort=$("sort").value;
+  if((url.searchParams.get("run")||"")!==run || (url.searchParams.get("q")||"")!==searchTerm ||
+      (url.searchParams.get("sort")||"priority")!==sort) {
     if(run) url.searchParams.set("run",run); else url.searchParams.delete("run");
     if(searchTerm) url.searchParams.set("q",searchTerm); else url.searchParams.delete("q");
+    if(sort==="priority") url.searchParams.delete("sort"); else url.searchParams.set("sort",sort);
     initialId=null;
     url.searchParams.delete("id"); url.searchParams.delete("control");
     history.replaceState(null,"",url);
@@ -489,7 +523,12 @@ $("run-form").elements.ps1_pair_budget.oninput=event=>{event.target.dataset.edit
 $("run-form").elements.three_nights.onchange=event=>{event.target.dataset.edited="true";};
 for(const id of ["credit-role","credit-status","sort"]) $(id).onchange=()=>setFilter(statusFilter);
 $("clear-filters").onclick=()=>{run=""; $("run-filter").value=""; $("credit-role").value=$("credit-status").value="all"; setFilter("all");};
-for(const [id,step] of [["prev",-50],["next",50]]) $(id).onclick=()=>{offset=Math.max(0,offset+step);resetSelection();refresh();};
+for(const [id,step] of [["prev",-50],["next",50]]) $(id).onclick=()=>{
+  offset=Math.max(0,offset+step);
+  $("list").scrollTop=0;
+  resetSelection();
+  refresh();
+};
 $("pause").onclick=()=>post("pause",{name:$("pause").dataset.run},"已请求暂停链接，正在收尾当前窗口。");
 $("pause-review").onclick=()=>post("review-pause",{name:reviewRun},"已请求暂停复核，正在收尾已派发的轨链。");
 $("retry").onclick=()=>{
@@ -511,7 +550,7 @@ $("copy-log").onclick=async()=>{
   catch(e) {msg(e.message,true);}
 };
 document.addEventListener("visibilitychange",()=>{
-  if(document.hidden) {clearTimeout(timer); ++pageRequest; ++logRequest;}
+  if(document.hidden) {clearTimeout(timer); clearTimeout(preloadTimer); ++pageRequest; ++logRequest;}
   else refresh();
 });
 window.addEventListener("pageshow",e=>{if(e.persisted) refresh();});

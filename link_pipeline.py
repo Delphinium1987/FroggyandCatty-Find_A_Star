@@ -355,12 +355,13 @@ def register_cli(sub):
         a.images_only,a.auto_deep_verify,a.limit,a.precheck_known,a.retry_only,a.gid,a.verify_only,a.resume,a.require_sb_ident))
 
 
-def status(run=None, offset=0, credit_role="all", credit_status="all", status="all", sort="priority", *, search=""):
+def status(run=None, offset=0, credit_role="all", credit_status="all", status="all", sort="priority",
+           *, search="", preload=None):
     from catalog_sources import recent_jobs
     with closing(link_db.connect()) as db:
         # Only the short-lived viewer connection sorts deep pages in memory.
         db.execute("PRAGMA temp_store=MEMORY")
         result = link_db.overview(db,run=run,offset=offset,credit_role=credit_role,credit_status=credit_status,
-                                  status=status,sort=sort,search=search)
+                                  status=status,sort=sort,search=search,preload=preload)
         result["catalog_jobs"] = recent_jobs(db)
         return result

@@ -223,9 +223,9 @@ def _locked(name):
 
 
 def page(run=None,offset=0,credit_role="all",credit_status="all",status="all",sort="priority",
-         *, include_usage=True, search=""):
+         *, include_usage=True, search="", preload=None):
     from known_filter import cache_path
-    data = link_pipeline.status(run,offset,credit_role,credit_status,status,sort,search=search)
+    data = link_pipeline.status(run,offset,credit_role,credit_status,status,sort,search=search,preload=preload)
     data["has_control"] = (store.DATA/"linkages/control-shindo/control.json").is_file()
     cache = cache_path()
     data["has_mpcorb"] = cache.is_file()
@@ -298,13 +298,14 @@ def review_one(name, gid, action):
         images_only=False,precheck_known=False,verify_only=action!="review",require_sb_ident=action=="verify-strict"))
 
 
-def detail(gid):
+def detail(gid, *, preload=None):
     if gid == "control-shindo":
         import candidate_credit
         data = store.read_json(store.DATA/"linkages/control-shindo/control.json")
         return dict(data, credit=candidate_credit.legacy(None,data))
     with closing(link_db.connect()) as db:
-        item = link_db.linkage(db,gid)
+        db.execute("BEGIN")
+        item = link_db.linkage(db,gid,preload=preload)
         item["runs"] = [r[0] for r in db.execute("SELECT run FROM run_links WHERE linkage_id=? ORDER BY run", (gid,))]
         return item
 
