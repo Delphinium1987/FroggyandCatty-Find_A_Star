@@ -1,0 +1,52 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "epoch_verdicts",
+    "linkage_verdict",
+    "reason"
+  ],
+  "properties": {
+    "epoch_verdicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "epoch",
+          "verdict",
+          "reason"
+        ],
+        "properties": {
+          "epoch": {
+            "type": "integer"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "real_point_source",
+              "weak_point_source",
+              "artifact",
+              "empty_non_detection",
+              "masked_gap"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "linkage_verdict": {
+      "type": "string",
+      "enum": [
+        "confirmed_linkage",
+        "suspect_linkage",
+        "reject"
+      ]
+    },
+    "reason": {
+      "type": "string"
+    }
+  }
+}

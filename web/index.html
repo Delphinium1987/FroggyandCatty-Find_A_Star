@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>喵喵呱呱找星星 · 巡天影像工作台</title>
+  <link rel="stylesheet" href="/web/style.css">
+  <script defer src="/web/app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"><i></i></span>
+      <div><strong>喵喵呱呱找星星</strong><span class="brand-subtitle">巡天影像工作台</span></div>
+    </div>
+    <div class="header-tools">
+      <div class="storage">
+        <div><span>影像存储</span> <strong id="usage">— / 50 GB</strong></div>
+        <div class="meter" aria-hidden="true"><span id="usage-bar"></span></div>
+      </div>
+      <a id="ledger-link" class="view-link" href="/?view=history">观测台账</a>
+      <a id="cross-night-link" class="view-link" href="/linkages">跨夜轨链</a>
+      <button id="refresh" class="icon-button" title="刷新数据" aria-label="刷新数据"><span aria-hidden="true">↻</span></button>
+    </div>
+  </header>
+  <p id="network-alert" class="network-alert" role="status" hidden></p>
+  <div class="task-grid" id="task-grid" hidden>
+    <section id="batch" class="batch" aria-label="FITS 初筛任务">
+      <div class="task-heading"><h2>FITS 初筛</h2><span id="batch-status" class="status"></span><span id="batch-name" class="task-name"></span></div>
+      <div class="batch-progress"><progress id="batch-progress" aria-label="FITS 初筛进度"></progress><span id="batch-count"></span>
+        <span class="task-speed" id="batch-speed" title="本次新增完成初筛的组数除以运行秒数，包含取图时间"></span><span id="batch-duration" class="task-duration" title="本次运行平均每完成一组初筛所用的秒数"></span></div>
+      <div id="batch-results" class="task-results"></div>
+      <div class="task-actions"><form id="batch-run-form" class="batch-run">
+        <label>目标组数<input id="batch-target" type="number" min="1" max="100000" value="1000" required></label>
+        <button type="submit" id="batch-start" class="view-link" disabled>启动</button>
+        <button type="button" id="batch-pause" class="view-link" disabled>暂停</button>
+        <button type="button" id="batch-stop" class="view-link" disabled>终止</button>
+      </form>
+      <details class="batch-settings"><summary>并发设置</summary>
+        <form id="batch-settings-form"><fieldset id="batch-settings-fields" aria-label="FITS 初筛并发" disabled>
+          <label>取图天区<input name="tile_slots" type="number" min="1" max="10" required></label>
+          <label>共享下载<input name="download_slots" type="number" min="1" max="16" required></label>
+          <label>FITS 筛选<input name="screen_slots" type="number" min="1" max="20" required></label>
+          <button type="submit" id="batch-settings-apply" class="view-link" disabled>应用</button>
+        </fieldset><p id="batch-settings-status" class="batch-settings-status" role="status"></p></form>
+      </details></div>
+      <p id="batch-run-status" class="batch-detail" role="status" hidden></p>
+      <p id="batch-detail" class="batch-detail" hidden></p>
+    </section>
+    <section id="sol" class="batch" aria-label="Sol 复核任务">
+      <div class="task-heading"><h2>Sol 复核</h2><span id="sol-status" class="status"></span><span id="sol-name" class="task-name"></span><span class="task-model">gpt-6.2-sol · max</span></div>
+      <div class="batch-progress"><progress id="sol-progress" aria-label="Sol 复核进度"></progress><span id="sol-count"></span>
+        <span class="task-speed" id="sol-speed" title="本次新增完成复核和所需星历查证的组数除以运行秒数"></span><span id="sol-duration" class="task-duration" title="本次运行平均每完成一组复核及查证所用的秒数"></span></div>
+      <div class="queue-line"><span id="sol-backlog"></span><a id="proposal-list" href="/?view=history&amp;kind=proposed">查看待复核图组</a></div>
+      <div id="sol-results" class="task-results"></div>
+      <div class="task-actions"><form id="sol-run-form" class="batch-run">
+        <label>复核组数<input id="sol-target" type="number" min="1" max="100000" placeholder="全部"></label>
+        <button type="submit" id="sol-start" class="view-link" disabled>启动</button>
+        <button type="button" id="sol-pause" class="view-link" disabled>暂停</button>
+        <button type="button" id="sol-stop" class="view-link" disabled>终止</button>
+      </form>
+      <details class="batch-settings"><summary>并发设置</summary>
+        <form id="sol-settings-form"><fieldset id="sol-settings-fields" aria-label="Sol 复核并发" disabled>
+          <label>Sol 复核<input name="sol_slots" type="number" min="1" max="20" required></label>
+          <button type="submit" id="sol-settings-apply" class="view-link" disabled>应用</button>
+        </fieldset><p id="sol-settings-status" class="batch-settings-status" role="status"></p></form>
+      </details></div>
+      <p id="sol-run-status" class="batch-detail" role="status" hidden></p>
+      <p id="sol-detail" class="batch-detail" hidden></p>
+    </section>
+  </div>
+  <main class="workspace" id="workbench">
+    <nav class="library" aria-label="观测序列">
+      <div class="panel-heading"><h2>观测序列</h2><span class="counter" id="group-count">0</span></div>
+      <div class="observation-filters seq-filters" role="group" aria-label="观测序列筛选">
+        <label>目标类型<select id="seq-kind" aria-label="观测序列目标类型"></select></label>
+        <label>本地影像<select id="seq-images" aria-label="观测序列本地影像"></select></label>
+        <label>候选分组<select id="seq-collection" aria-label="观测序列候选分组"></select></label>
+        <label>署名角色<select id="seq-role" aria-label="观测序列署名角色"></select></label>
+        <label>署名状态<select id="seq-credit_status" aria-label="观测序列署名状态"></select></label>
+        <button type="button" class="view-link" id="new-collection">新建分组</button>
+      </div>
+      <p id="collection-message" class="candidate-check-status" role="status"></p>
+      <div class="seq-pages"><button type="button" id="seq-prev" aria-label="上一页观测序列">‹</button>
+        <span id="seq-page"></span><button type="button" id="seq-next" aria-label="下一页观测序列">›</button></div>
+      <div id="group-list" class="group-list"></div>
+    </nav>
+    <section class="observation" aria-labelledby="group-title">
+      <div class="observation-title"><div>
+        <div class="eyebrow"><span class="small-tick" aria-hidden="true"></span><span id="field-role">观测视场</span></div>
+        <h1 id="group-title">等待观测序列</h1>
+      </div><div id="group-coords" class="coordinates"></div></div>
+      <section class="view-panel" aria-label="影像比对">
+        <div class="stage-tools">
+          <div class="frame-label"><span class="active-dot" aria-hidden="true"></span><span id="frame-counter">当前帧 —</span></div>
+          <div class="tools">
+            <button id="marks" class="mark-toggle" aria-pressed="true" title="显示或隐藏候选红圈"><span class="circle-symbol" aria-hidden="true"></span>标记</button>
+            <span class="divider"></span>
+            <button class="small-button" id="zoom-out" aria-label="缩小">−</button>
+            <button class="zoom-readout" id="zoom-fit" title="适应视窗">适应</button>
+            <button class="small-button" id="zoom-in" aria-label="放大">+</button>
+            <button class="native-button" id="zoom-native" title="按原始像素显示">1:1</button>
+          </div>
+        </div>
+        <div id="stage" class="stage">
+          <canvas id="canvas" tabindex="0" aria-label="巡天曝光图，可用左右方向键切换曝光、空格键播放、滚轮缩放"></canvas>
+          <div id="stage-message" class="stage-message" role="status">正在读取观测序列…</div>
+          <div class="stage-meta" id="stage-meta" hidden></div>
+          <div class="pixel-readout" id="pixel-readout" hidden></div>
+        </div>
+        <div class="transport">
+          <div class="transport-controls">
+            <button id="prev-frame" class="icon-button" aria-label="上一帧" title="上一帧（←）">‹</button>
+            <button id="play" class="play-button"><span id="play-icon" aria-hidden="true">▶</span><span id="play-label">闪烁播放</span></button>
+            <button id="next-frame" class="icon-button" aria-label="下一帧" title="下一帧（→）">›</button>
+          </div>
+          <label class="interval-label">帧间隔
+            <select id="interval" aria-label="播放帧间隔"><option value="250">0.25 s</option><option value="500" selected>0.5 s</option><option value="1000">1 s</option><option value="1500">1.5 s</option></select>
+          </label>
+        </div>
+      </section>
+      <section class="exposures" aria-labelledby="frames-heading">
+        <div class="section-heading"><h2 id="frames-heading">曝光序列</h2><span id="frame-span" class="muted"></span></div>
+        <div id="frame-strip" class="frame-strip"></div>
+      </section>
+    </section>
+    <aside class="inspector" aria-label="候选与曝光信息">
+      <section class="candidate-panel">
+        <div class="panel-heading"><h2 id="candidate-heading">候选对象</h2><span class="counter" id="candidate-count">0</span></div>
+        <div id="candidate-list" class="candidate-list"></div>
+        <div id="candidate-detail" class="candidate-detail"></div>
+      </section>
+      <section>
+        <div class="panel-heading"><h2>Codex 判读</h2></div>
+        <div id="review" class="detail-body"></div>
+      </section>
+      <section>
+        <div class="panel-heading"><h2>当前曝光</h2></div>
+        <div id="frame-info" class="detail-body"></div>
+      </section>
+    </aside>
+  </main>
+  <main id="ledger" class="ledger" aria-labelledby="ledger-title" hidden>
+    <div class="ledger-heading">
+      <div><div class="eyebrow"><span class="small-tick" aria-hidden="true"></span>搜索记录</div><h1 id="ledger-title">观测台账</h1></div>
+      <a id="return-viewer" class="view-link" href="/">返回影像比对</a>
+    </div>
+    <div class="observation-filters ledger-filters" role="group" aria-label="观测台账筛选">
+      <label>目标类型<select id="ledger-kind" aria-label="观测台账目标类型"></select></label>
+      <label>本地影像<select id="ledger-images" aria-label="观测台账本地影像"></select></label>
+      <label>候选分组<select id="ledger-collection" aria-label="观测台账候选分组"></select></label>
+      <label>署名角色<select id="ledger-role" aria-label="观测台账署名角色"></select></label>
+      <label>署名状态<select id="ledger-credit_status" aria-label="观测台账署名状态"></select></label>
+      <button type="button" class="view-link" id="ledger-reset">重置筛选</button>
+    </div>
+    <p class="ledger-summary" id="ledger-summary" aria-live="polite"></p>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="观测图组台账，窄屏可横向滚动">
+      <table><thead><tr><th scope="col">观测图组</th><th scope="col">天区中心 (ICRS)</th><th scope="col">观测夜 UTC</th><th scope="col">曝光</th><th scope="col">目标与影像比对</th><th scope="col">判读</th><th scope="col">本地影像</th></tr></thead>
+        <tbody id="ledger-rows"></tbody></table>
+    </div>
+    <nav class="ledger-controls" aria-label="台账分页">
+      <button id="ledger-prev" class="view-link">上一页</button>
+      <form id="ledger-jump"><label>第 <input id="ledger-page" type="number" min="1" step="1" value="1" aria-label="页码" required> / <span id="ledger-pages">1</span> 页</label><button type="submit" class="native-button">跳转</button></form>
+      <button id="ledger-next" class="view-link">下一页</button>
+    </nav>
+  </main>
+  <dialog id="collection-dialog" aria-labelledby="collection-title">
+    <form id="collection-form">
+      <h2 id="collection-title">移动候选</h2>
+      <label id="destination-label">目标分组<select id="collection-destination"></select></label>
+      <label id="collection-name-label" hidden>新分组名称<input id="collection-name" maxlength="48" autocomplete="off"></label>
+      <p id="collection-warning" hidden>确认后会删除本地不再使用的 FITS 原图和 PNG 预览。其他候选共用的曝光、逐帧测量和搜索记录会保留。</p>
+      <p id="collection-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="button" id="collection-cancel" class="view-link">取消</button>
+        <button type="submit" id="collection-submit" class="view-link">移动</button></div>
+    </form>
+  </dialog>
+  <noscript>请启用 JavaScript 以查看影像和候选标记。</noscript>
+</body>
+</html>

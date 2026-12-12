@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>4×4 轨迹复核 · 喵喵呱呱找星星</title>
+  <link rel="stylesheet" href="/web/style.css">
+  <script defer src="/web/matrix.js"></script>
+</head>
+<body>
+  <header class="masthead"><div class="brand"><strong>喵喵呱呱找星星</strong><span class="brand-subtitle">4×4 轨迹复核</span></div><a href="/?view=history">观测台账</a></header>
+  <main class="matrix-workspace">
+    <div class="matrix-toolbar">
+      <span id="matrix-status" role="status">正在载入回执…</span>
+      <div><button id="mprev" type="button" aria-label="上一帧">‹</button>
+      <button id="mplay" type="button">闪烁播放</button>
+      <button id="mnext" type="button" aria-label="下一帧">›</button>
+      <label><input id="mcircles" type="checkbox" checked>显示轨迹位置</label></div>
+    </div>
+    <div id="matrix-grid" aria-label="4 行 4 列的候选轨迹"></div>
+    <section class="matrix-inspect" aria-live="polite">
+      <h2 id="mheading"></h2><p id="mreason"></p><span id="mepoch"></span> <a id="mlink" hidden>打开本组曝光</a>
+    </section>
+  </main>
+</body></html>

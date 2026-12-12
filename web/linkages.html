@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark"><title>跨夜巡天工作台 · 喵喵呱呱找星星</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/web/style.css"><link rel="stylesheet" href="/web/linkages.css">
+<script defer src="/web/linkages.js"></script><script defer src="/web/link-inspector.js"></script>
+</head><body class="mission">
+<header class="mission-header">
+  <a href="/linkages" class="brand"><span class="brand-mark" aria-hidden="true"><i></i></span><strong>喵喵呱呱找星星</strong></a>
+  <nav class="mission-nav" aria-label="工作台导航"><a aria-current="page" href="/linkages">跨夜搜索</a><a href="/">单夜图组</a><a href="/?view=history">观测台账</a><a id="credit-nav" href="/credit">署名证据</a></nav>
+  <div class="header-state"><button id="activity-badge" aria-controls="log-drawer" aria-expanded="false"><i class="lamp"></i><span id="activity-text">连接中</span></button>
+    <div class="quota"><div><span>影像存储</span><b id="quota-text">— / 50 GB</b></div><progress id="quota" max="100" value="0" aria-label="影像存储用量"></progress></div></div>
+</header>
+<main class="mission-space">
+  <div class="page-heading"><div><h1>跨夜巡天工作台</h1><div class="sync-time">最近同步 <time id="sync-time">—</time></div></div>
+    <button id="console-toggle" class="button quiet" aria-expanded="true" aria-controls="pipeline">收起控制台</button></div>
+  <p id="feedback" role="status" hidden></p>
+  <section id="pipeline" aria-label="任务流水线">
+    <article class="stage-card" id="catalog-card"><header class="card-head"><span class="stage-no">01</span><h2>星表摄取与快筛</h2><span id="catalog-state" class="badge">读取中</span></header>
+      <div class="card-body"><div id="source-health" class="metric-grid three"></div><div class="track-head"><strong id="catalog-activity">读取星表状态…</strong><b id="catalog-pct">—</b></div>
+        <progress id="catalog-bar" max="100" value="0" aria-label="星表摄取进度"></progress><p id="catalog-metrics" class="readout"></p><p id="catalog-time" class="meta"></p></div>
+      <footer><details id="catalog-settings"><summary>摄取参数</summary>
+        <form id="catalog-form" class="form-grid">
+          <label class="wide">数据源<select id="source"><option value="ingest-itf">MPC ITF 孤立短轨迹</option><option value="ingest-ps1">PS1 DR2 孤立探测</option><option value="sync-mpcorb">MPCORB 已知轨道</option><option value="import-known-observations">MPC 已发表编号天测</option></select></label>
+          <fieldset id="itf-params"><label class="wide">台站<input name="stations" value="F51" required></label>
+            <div class="inline wide"><button type="button" class="text-btn" data-stations="F51">仅 F51</button><button type="button" class="text-btn" data-stations="F51,F52,G96,I41,W84">主力全巡天</button></div>
+            <label>起始日期<input name="start" type="date" value="2014-01-01" required></label><label>结束日期<input name="end" type="date" value="2014-01-31" required></label></fieldset>
+          <fieldset id="ps1-params" hidden><label>模式<select id="ps1-mode"><option value="cone">单锥查询</option><option value="grid">黄道网格</option><option value="csv">CasJobs CSV 导入</option></select></label>
+            <label>并发天区<input name="workers" type="number" value="1" min="1" max="16" required></label>
+            <fieldset id="cone-params"><label>赤经 °<input name="ra" type="number" min="0" max="359.99999999" step="any" value="180" required></label><label>赤纬 °<input name="dec" type="number" min="-90" max="90" step="any" value="0" required></label></fieldset>
+            <fieldset id="grid-params"><label>黄经范围 °<input name="ecl_lon" value="175:185" required></label><label>黄纬范围 °<input name="ecl_lat" value="-5:5" required></label></fieldset>
+            <label id="radius-param">锥半径 °<input name="radius" type="number" min="0.000001" max="0.5" step="any" value="0.25" required></label></fieldset>
+          <label id="file-param" class="wide"><span id="file-label">本地文件（可选）</span><input name="file" placeholder="输入本机文件路径"></label>
+          <label id="element-epoch" hidden>历史根数历元（可选）<input name="epoch_date" type="date" disabled></label></form></details>
+        <div class="card-actions"><button class="button primary" id="catalog-start" form="catalog-form">同步星表</button></div></footer>
+    </article>
+    <article class="stage-card" id="run-card"><header class="card-head"><span class="stage-no">02</span><h2>跨夜轨道链接</h2><span id="run-state" class="badge">读取中</span></header>
+      <div class="card-body"><div class="track-head"><strong id="run-name">读取链接批次…</strong><b id="window-count">—</b></div>
+        <div id="windows" aria-label="滑动窗口状态"></div><p id="window-activity" class="meta"></p>
+        <div id="run-kpis" class="metric-grid four"></div><p id="window-speed" class="readout"></p></div>
+      <footer><details id="run-settings"><summary>链接参数</summary><form id="run-form" class="form-grid">
+        <label>批次名<input name="name" required maxlength="80" pattern="[a-zA-Z0-9_\-]+" value="mba-201401"></label><label>轨道范围<select name="regime"><option value="main-belt">主带</option><option value="near-earth">近地</option><option value="outer">外太阳系</option></select></label>
+        <label>起始日期<input name="start" type="date" value="2014-01-01" required></label><label>结束日期<input name="end" type="date" value="2014-01-31" required></label>
+        <label>CPU 进程数<input name="workers" type="number" min="1" max="16" value="1" required></label>
+        <label class="check"><input type="checkbox" name="three_nights" checked>仅 ≥3 夜入审</label><label class="check wide"><input type="checkbox" name="year_precovery">跨年补点</label>
+        <label class="check wide"><input type="checkbox" name="wide_pairs">匿名点扩展至 6 小时、300″/小时</label>
+        <label class="wide">每窗 PS1 两夜种子定轨上限<input type="number" name="ps1_pair_budget" min="0" max="2147483647" placeholder="新批次默认 1000，0 为不限"></label>
+        <label class="wide">仅补查已有批次的两晚种子（可选）<input name="seed_source" placeholder="源批次名，结果写入上方新批次"></label></form></details>
+        <div class="card-actions"><button class="button primary" id="run-start" form="run-form">运行 / 继续</button><button class="button" type="button" id="pause" disabled>暂停批次</button></div></footer>
+    </article>
+    <article class="stage-card" id="review-card"><header class="card-head"><span class="stage-no">03</span><h2>按需取图与 Sol 复核</h2><span id="review-state" class="badge">读取中</span></header>
+      <div class="card-body"><div class="track-head"><strong id="review-name">读取复核任务…</strong><b id="review-pct">—</b></div>
+        <progress id="review-bar" max="100" value="0" aria-label="复核进度"></progress>
+        <p id="review-activity" class="meta"></p><div id="review-slots" class="readout"></div><p id="review-speed" class="meta"></p>
+        <div id="funnel" class="metric-grid four"></div></div>
+      <footer><details id="review-settings"><summary>复核参数</summary><form id="review-form" class="form-grid">
+        <label class="wide">批次<select name="name" id="review-run" required></select></label><label>最多轨链<input name="limit" type="number" min="1" max="100000" value="10" required></label>
+        <label>下载并发<input name="downloads" type="number" min="1" max="16" value="4" required></label><label>Sol 并发<input name="sol_concurrency" type="number" min="1" max="20" value="2" required></label>
+        <label class="check wide"><input type="checkbox" name="images_only">仅取图与掩膜检查</label><label class="check wide"><input type="checkbox" name="precheck_known" checked>前置已知天体快查</label>
+        <label class="check wide"><input type="checkbox" name="require_sb_ident">要求 SB-Ident 全部分区完成</label></form></details>
+        <div class="card-actions"><button class="button primary" id="review-start" form="review-form">启动复核</button><button class="button" id="pause-review" disabled>暂停复核</button><button class="text-btn" id="retry" disabled>重试失败项</button></div></footer>
+    </article>
+  </section>
+  <section class="activity-strip" aria-label="任务日志"><button id="log-toggle" aria-controls="log-drawer" aria-expanded="false"><span class="live-tag"><i class="lamp"></i> LIVE</span><span id="ticker">等待活动记录</span><span class="log-label">任务日志 <b id="log-chevron">⌄</b></span></button>
+    <div id="log-drawer" hidden><div class="log-tools"><label>日志流 <select id="log-filter"><option value="all">全部流</option><option value="link-run">轨道链接</option><option value="review-linkages">取图与 Sol</option><option value="catalog">星表摄取</option></select></label>
+      <label class="check"><input type="checkbox" id="auto-scroll" checked>自动滚底</label><button class="button" id="copy-log">复制最近 80 行</button><a class="button" id="download-log" href="/api/linkages/log-download?category=all" download>下载当前任务完整日志</a></div><div id="log-lines" tabindex="0" aria-label="最近任务日志"></div></div></section>
+  <div class="link-results">
+    <aside class="queue panel"><header class="panel-head"><h2>候选轨链队列</h2><span id="queue-count" class="count">—</span></header>
+      <div id="filters" class="chips"></div>
+      <div class="queue-tools"><label>批次<select id="run-filter"></select></label><label>排序<select id="sort"><option value="priority">高价值优先</option><option value="rms">RMS 由低到高</option><option value="arc">弧长由长到短</option><option value="updated">最近更新</option></select></label></div>
+      <form id="queue-search" role="search" aria-label="候选轨链">
+        <div class="search-field">
+          <input id="linkage-search" type="search" aria-label="搜索轨链编号" placeholder="输入轨链编号或前缀" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+          <button type="button" id="clear-search" aria-label="清除编号搜索" title="清除编号搜索">×</button>
+        </div>
+        <button type="submit" class="button primary">搜索</button>
+      </form>
+      <details class="credit-filter"><summary>署名筛选</summary><div class="queue-tools"><label>署名角色<select id="credit-role"><option value="all">全部角色</option><option value="discovery">发现署名</option><option value="linkage">轨道链接</option><option value="measurement">独立测量</option></select></label>
+        <label>依据状态<select id="credit-status"><option value="all">全部状态</option><option value="supported">有依据</option><option value="pending">待补证</option><option value="not_applicable">不适用</option><option value="confirmed">已有确认</option></select></label></div><p id="credit-totals" class="meta"></p></details>
+      <div id="list" aria-label="轨链列表"></div><div class="queue-pager"><button id="prev" aria-label="上一页">‹</button><span id="range" aria-live="polite">—</span><button id="next" aria-label="下一页">›</button></div>
+      <button class="reference" id="control" hidden><span class="reference-icon" aria-hidden="true">◎</span><span>Shindo 已知天体<small>打开实测对照</small></span><span aria-hidden="true">↗</span></button>
+    </aside>
+    <section id="detail" class="panel"><header class="panel-head"><h2>轨链审阅台</h2><span id="detail-state" class="badge">等待读取</span></header>
+      <div id="empty-detail"><h3 id="empty-title">正在读取候选轨链</h3><p id="empty-help" class="meta"></p><div id="empty-funnel" class="metric-grid four"></div><button id="clear-filters" class="button" hidden>清除筛选</button></div>
+      <div id="selection" hidden><div class="detail-top"><div><h3 id="link-title"></h3><p id="detail-meta" class="meta"></p></div>
+        <div class="detail-actions"><button id="review-one" class="button">重跑复核</button><button id="verify-one" class="button">重查星历</button><button id="verify-strict" class="button" hidden>补查 SB-Ident 分区</button><button id="preliminary" class="button">下载预审记录</button><a id="credit-register" class="button" href="/credit">登记署名证据</a><button id="export" class="button" title="导出 Find_Orb / ADES 人工终审包">导出终审包</button></div></div>
+        <div id="orbit-kpis" class="metric-grid orbit-kpis"></div>
+        <div id="inspection" class="inspection"><div class="subhead"><h3 id="inspection-title">跨夜观测</h3><div class="inline"><span id="frame-info" class="readout"></span><button type="button" id="expand-inspection" class="button" aria-haspopup="dialog" aria-controls="inspection-dialog" aria-expanded="false">放大查看</button></div></div>
+          <div id="timeline" class="timeline" aria-label="独立夜晚"></div>
+          <div class="inspect-tools"><label>帧 <select id="epoch" aria-label="同夜观测帧"></select></label><button id="blink" class="button" aria-pressed="false" title="空格键">▷ 闪烁</button>
+            <label>缩放 <select id="zoom"><option value="fit">适应</option><option value="2">2×</option><option value="4">4×</option><option value="1">1:1</option></select></label>
+            <label class="check" title="M"><input type="checkbox" id="marks" checked>位置标记</label><label class="check" title="K"><input type="checkbox" id="mask">掩膜层</label></div>
+          <div id="images" class="triptych"></div><div id="diagnostics" class="diagnostic"></div></div>
+        <dialog id="inspection-dialog" aria-labelledby="inspection-title"></dialog>
+        <div class="evidence-tabs" role="tablist" aria-label="轨链证据"><button role="tab" id="tab-verdict" aria-controls="pane-verdict" aria-selected="true">Sol 与星历</button><button role="tab" id="tab-epochs" aria-controls="pane-epochs" aria-selected="false">残差与天测</button><button role="tab" id="tab-credit" aria-controls="pane-credit" aria-selected="false">署名与归属</button></div>
+        <section id="pane-verdict" class="tab-body" role="tabpanel" aria-labelledby="tab-verdict"><div id="sol-verdict"></div><h3>逐夜多源核查</h3><div class="scroll"><table class="matrix-table"><thead><tr><th>独立夜晚</th><th>台站</th><th>SkyBoT 600″</th><th>MPC MPChecker</th><th>JPL SB-Ident</th><th>JPL Horizons</th><th>综合结论</th></tr></thead><tbody id="matrix-body"></tbody></table></div><details class="raw"><summary>原始回执</summary><pre id="receipts"></pre></details></section>
+        <section id="pane-epochs" class="tab-body" role="tabpanel" aria-labelledby="tab-epochs" hidden><div class="subhead"><h3>位置残差 <small>角秒 / UTC</small></h3><label>图表主题 <select id="chart-theme"><option value="dark">深色</option><option value="light">浅色</option><option value="auto">随系统</option></select></label></div><canvas id="residuals" width="680" height="145" aria-label="逐点位置残差，点按跳至对应历元"></canvas>
+          <div class="scroll"><table><thead><tr><th>曝光中点 UTC</th><th>台站</th><th>来源 / 观测标识</th><th>测量署名</th><th>赤经 °</th><th>赤纬 °</th><th>残差 ″</th></tr></thead><tbody id="epoch-table"></tbody></table></div></section>
+        <section id="pane-credit" class="tab-body credit-panel" role="tabpanel" aria-labelledby="tab-credit" hidden><h3>署名潜力与依据</h3><div id="credit-roles"></div><p id="credit-submitter"></p><div id="credit-official"></div><div id="credit-epoch"></div>
+          <details id="credit-history"><summary>贡献与证据时间记录</summary><div id="credit-events"></div></details><div class="inline"><button id="lookup-discovery" class="button" hidden>刷新 MPC 发现归属</button><button id="download-credit" class="button">下载署名记录</button></div></section>
+      </div>
+    </section>
+  </div>
+</main></body></html>

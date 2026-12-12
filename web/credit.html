@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark"><title>署名证据 · 喵喵呱呱找星星</title>
+<link rel="stylesheet" href="/web/style.css"><link rel="stylesheet" href="/web/linkages.css">
+<script defer src="/web/credit.js"></script>
+<style>
+.credit-space{max-width:1280px}.credit-space section{border:1px solid var(--line);background:var(--panel);padding:18px;margin:12px 0;border-radius:8px}
+.credit-space form{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));align-items:end;gap:10px;margin-top:14px}
+.credit-space form label{display:grid;gap:4px;font-size:13px;color:var(--muted)}.credit-space input,.credit-space select{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:7px;width:100%;font:inherit}
+.credit-space h3{color:var(--ink);margin:4px 0;font:600 15px inherit}.credit-space .roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
+.credit-space .roles article{border-left:2px solid var(--accent);padding-left:10px}.credit-space .wide{grid-column:1/-1}.credit-space td{white-space:nowrap}.credit-space pre{white-space:pre-wrap;overflow-wrap:anywhere}.credit-space li{margin-bottom:6px}.credit-space section>p{margin-top:6px;color:var(--muted)}
+</style></head><body>
+<header class="masthead"><div class="brand"><span class="brand-mark" aria-hidden="true"><i></i></span><div><strong>喵喵呱呱找星星</strong><span class="brand-subtitle">署名证据</span></div></div><a class="view-link" id="back" href="/linkages">返回工作台</a></header>
+<main class="link-space credit-space"><h1 id="heading">候选署名记录</h1><p id="feedback" role="status"></p>
+<section><h2>本次可署名的角色</h2><div id="roles" class="roles"></div><p id="submitter"></p><button id="mpc-lookup" class="view-link" hidden>核对 MPC 已编号天体发现归属</button><p id="mpc-source"></p></section>
+<section><h2>逐帧来源与测量归属</h2><div class="scroll"><table><thead><tr><th>历元</th><th>来源 / 曝光</th><th>原台站</th><th>MPC 观测记录</th><th>实际测量者</th><th>实际提交者 / 时间</th></tr></thead><tbody id="epochs"></tbody></table></div>
+<details><summary>完整判断与逐帧证据</summary><pre id="audit"></pre></details></section>
+<div id="editor" hidden>
+<section><h2>登记发现或链接工作的依据</h2><form id="link-form">
+<label>贡献类别<select name="role"><option value="linkage">轨道链接贡献</option><option value="discovery">正式发现归属的本地依据</option></select></label>
+<label>实际贡献者姓名<input name="name" required></label><label>识别记录或文件<input name="evidence" required></label>
+<label>既有发现或链接核对<select name="prior"><option value="unknown">待查</option><option value="clear">已查，未见既有记录</option><option value="match">已发现相同记录</option></select></label>
+<label>核对记录<input name="prior_evidence"></label><button class="view-link">保存贡献证据</button></form></section>
+<section><h2>登记独立天体测量</h2><p>填写从原图重新测得的天球位置，保留原始曝光标识、测量记录和查重凭据。</p>
+<form id="measure-form"><label>实测历元<select name="epoch" required></select></label><label>实际测量者姓名<input name="name" required></label>
+<label>原图或测量档案标识<input name="image" required></label><label>测量方法与记录<input name="method" required></label>
+<label>天测参考星表<input name="astCat" required></label><label>实测赤经 °<input name="ra" type="number" min="0" max="359.9999999999" step="any" required></label>
+<label>实测赤纬 °<input name="dec" type="number" min="-90" max="90" step="any" required></label><label>曝光中点 JD · UTC<input name="jd_utc" type="number" step="any" required></label>
+<label>ITF 查重<select name="itf"></select></label><label>ITF 查询证据<input name="itf_evidence"></label>
+<label>已发表观测查重<select name="published"></select></label><label>已发表观测查询证据<input name="published_evidence"></label>
+<button class="view-link">保存此帧测量证据</button></form></section>
+<section><h2>提交、编号与官方归属回执</h2><ol id="events"></ol><form id="event-form">
+<label>事件<select name="kind"><option value="submitted">实际提交</option><option value="received">收到材料</option><option value="accepted">处理接受</option><option value="designation">已有或一般编号</option><option value="new_designation">MPC 明确新分配编号</option><option value="published">观测发表</option><option value="archived">观测归档</option><option value="discovery_credit">官方发现归属</option><option value="linkage_credit">官方链接署名</option><option value="measurement_credit">官方测量署名</option></select></label>
+<label><span id="actor-label">实际提交者姓名或团队</span><input name="name"></label><label>当事人归属<select name="party"><option value="team">本次团队</option><option value="external">第三方</option></select></label>
+<label>日期含义<select name="date_basis"><option value="event">实际事件发生日期</option><option value="discovery_observation">官方记载的发现观测日期</option><option value="reference_checked">官方记录查阅日期</option></select></label>
+<label>日期或带时区时间<input name="date" required placeholder="YYYY-MM-DD"></label><label>对应天体编号<input name="designation"></label>
+<label>回执号或出处<input name="reference" required></label><label>关联观测（可多选）<select multiple name="epochs" size="3"></select></label><button class="view-link">登记已发生事件</button></form></section>
+</div>
+<section><h2>MPC 规则</h2><p>拟提交 Pan-STARRS 档案新测量时，依 SARC 指南先联系该巡天的联络人。</p><p>
+<a href="https://docs.minorplanetcenter.net/mpc-ops-docs/astrometry/discoveries-and-credit/">发现署名</a> ·
+<a href="https://docs.minorplanetcenter.net/mpc-ops-docs/identifications/submission-format/">身份链接</a> ·
+<a href="https://docs.minorplanetcenter.net/mpc-ops-docs/observations/observational-details/">观测者与测量者</a> ·
+<a href="https://docs.minorplanetcenter.net/mpc-ops-docs/data-and-services/sarc/">SARC 档案指南</a></p></section>
+</main></body></html>

@@ -1,0 +1,9 @@
+{
+  "type":"object","additionalProperties":false,"required":["decisions"],
+  "properties":{"decisions":{"type":"array","items":{
+    "type":"object","additionalProperties":false,
+    "required":["cell","verdict","supported_epochs","reason"],
+    "properties":{"cell":{"type":"integer"},"verdict":{"type":"string","enum":["moving","suspect","reject"]},
+      "supported_epochs":{"type":"array","items":{"type":"integer"}},"reason":{"type":"string"}}
+  }}}
+}
