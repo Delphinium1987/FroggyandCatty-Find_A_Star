@@ -1,0 +1,14 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>原始资料 · 候选轨链图集</title>
+<style>*{box-sizing:border-box}body{background:#0d171f;color:#e3eef4;font:15px/1.82 "Segoe UI","Microsoft YaHei",sans-serif;max-width:800px;padding:35px 20px;margin:auto}h1{font-size:27px;margin:20px 0 8px}h2{font-size:17px;margin-top:30px}a{color:#6edfcf;text-underline-offset:4px}small{color:#a7bfca}section{border:1px solid #284956;padding:19px;border-radius:10px;background:#122630;margin:20px 0}code{overflow-wrap:anywhere;font-size:14px}button,.cta{cursor:pointer;background:#6cdece;color:#0b2026;border:0;border-radius:6px;padding:8px 14px;display:inline-block;text-decoration:none;font-weight:bold;margin:5px 8px 5px 0}button{background:#21444d;color:#c3eee8}</style>
+<a href="index.html">← 候选轨链图集</a>　<small>Pan-STARRS　/　2026-12-13</small>
+<h1>原始资料与完整离线包</h1>
+<p>网页保留交互图集、逐点测量、轨道根数和核验报告。原始 FITS 与大型回执保存在完整包中，查阅单个候选时无需下载整包。</p>
+<section id="pathBox" hidden><small>此文件在解压目录中的位置</small><p><code id="filename"></code></p><button id="copy">复制相对路径</button></section>
+<a href="https://github.com/Delphinium1987/FroggyandCatty-Find_A_Star/releases/download/atlas-20261213/F51-archive-20261213.zip" class="cta" rel="noreferrer">下载完整 ZIP · 约 1 GB</a> <a href="https://github.com/Delphinium1987/FroggyandCatty-Find_A_Star/releases/download/atlas-20261213/F51-archive-20261213.zip.sha256">SHA-256 校验</a>
+<p>在私有阶段，需登录有权限的 GitHub 账号。完整解压后双击 <code>index.html</code>。查看图集和轨道动画无需 Python，联网核对 MPC 归属时再双击 <code>启动MPC查询.cmd</code>。</p>
+<h2>数据口径</h2>
+<p>共 578 个主条目，保留 8 个归并关系。1,326 个新增测点与 28 个移除测点以保留主组的原链为基准。7,285 个组内测点含反证用的完整短轨，同一条观测可能参与多组拟合。未附原始记录或残差的字段保留为空。</p>
+<p>时间以 UTC 显示，轨道历元为 JD TDB。静态叠图只供定位，影像补测和 ITF 关联分开列出。动画采用二体模型演示，不能代替精密星历。</p>
+<h2>观测归属</h2><p>来源包括 MPC 的 ITF 与观测归属回执、Pan-STARRS、DECam 和 ZTF 巡天资料。台站、曝光及原维护机构信息见各组核验文件。收件、黄色风险提示、未匹配等均不能确认发现权。</p>
+<a href="https://github.com/Delphinium1987/FroggyandCatty-Find_A_Star/tree/main/docs/candidate-atlas" rel="noreferrer">GitHub 项目目录 ↗</a>
+<script>let path='';try{path=decodeURIComponent(location.hash.slice(1))}catch{}if(path){const b=document.getElementById('copy'),el=document.getElementById('filename');document.getElementById('pathBox').hidden=false;el.textContent=path;b.onclick=async()=>{try{await navigator.clipboard.writeText(path);b.textContent='已复制'}catch{let r=document.createRange();r.selectNodeContents(el);getSelection().removeAllRanges();getSelection().addRange(r);b.textContent='已选中，请复制'}}}</script></html>
