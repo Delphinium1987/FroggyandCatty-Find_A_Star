@@ -1,5 +1,7 @@
 # 喵喵呱呱找星星
 
+**[在线打开候选轨链图集 ↗](https://delphinium1987.github.io/FroggyandCatty-Find_A_Star/candidate-atlas/)**　无需安装，直接在浏览器中查看 578 组候选的观测数据、轨道动画和核验结论。
+
 **FroggyandCatty-Find_A_Star** 是一个在本机运行的小天体搜索与复核工作台。它能从 Pan-STARRS 连续曝光中找出移动的光点，把不同夜晚的观测连成候选轨道，再用原图和星历核查目标身份。
 
 **[跨夜巡天图文教程](docs/tutorial.md)**　跟着截图下载星表、生成候选轨链，再用 Sol 复核，或把候选交给 AI Astra、Gemini Neon 独立检查。
