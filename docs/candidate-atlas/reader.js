@@ -14,11 +14,14 @@ const text=(tag,value,parent)=>{
 const fail=e=>{
  status.dataset.error='1';
  status.textContent='无法打开资料。'+String(e.message||e);
+ const again=text('button','重新加载',status);again.onclick=()=>location.reload();
+ const a=text('a','完整离线包',status);a.href='archive.html';a.style.marginLeft='15px';
 };
 const dir=key.split('/'),filename=dir.at(-1),kind=(filename.split('.').pop()||'').toLowerCase();
-const memo=new Map();
+const memo=new Map(),direct={"F51-66/cases/194/影像/对照/2010_1.png":"194-2010-1.png","F51-66/cases/194/影像/对照/2010_2.png":"194-2010-2.png","F51-66/cases/194/影像/对照/2014_1.png":"194-2014-1.png","F51-66/cases/194/影像/对照/2014_2.png":"194-2014-2.png"};
 function assetUrl(path){
- if(!memo.has(path))memo.set(path,Promise.resolve(api.url(path)));
+ if(direct[path])return Promise.resolve(new URL(direct[path],current.href).href);
+ if(!memo.has(path))memo.set(path,api.url(path).catch(err=>{memo.delete(path);throw err}));
  return memo.get(path);
 }
 function resolve(ref,base){
@@ -55,23 +58,75 @@ async function preparePairs(code,base){
  return code.slice(0,begin)+JSON.stringify(pairs)+code.slice(end);
 }
 async function prepareAtlas(doc,code,base){
- const nightData=doc.getElementById('nightData');
- if(!nightData||!code.includes('preview/'))return code;
- const nights=JSON.parse(nightData.textContent);
- await Promise.all(nights.map(async n=>{
-  n.preview=route(n.preview,base);n.readerAudit=route('audit/CATCH_'+n.date+'.json',base);
-  n.readerImage={};
-  await Promise.all(Object.entries(n.refs).map(async([band,value])=>{
-   value[0]=route(value[0],base);
-   n.readerImage[band]=await assetUrl(source('preview/'+n.date+'-'+band+'.png',base));
-  }))
- }));
- nightData.textContent=JSON.stringify(nights);
- code=code.replace("'preview/'+z.date+'-'+band+'.png'","z.readerImage[band]")
-          .replace("audit/CATCH_'+z.date+'.json","'+z.readerAudit+'");
- if(!code.includes('z.readerImage[band]')||!code.includes('z.readerAudit'))throw Error('图集索引格式无法识别。');
- return code;
+  const node=doc.getElementById('nightData');
+  if(!node || !code.includes('preview/'))return code;
+  const nights=JSON.parse(node.textContent);
+  // Resolve only the strings here. Look up image bytes when the chosen night is displayed.
+  for(const z of nights){
+    z.preview=route(z.preview,base);
+    z.readerAudit=route('audit/CATCH_'+z.date+'.json',base);
+    z.readerImage={};
+    for(const [b,v] of Object.entries(z.refs)){
+      v[0]=route(v[0],base);
+      z.readerImage[b]=resolve('preview/'+z.date+'-'+b+'.png',base)?.path||'';
+    }
+  }
+  node.textContent=JSON.stringify(nights);
+  const oldImage="$('#image').src='preview/'+z.date+'-'+band+'.png';";
+  const oldAudit="audit/CATCH_'+z.date+'.json";
+  if(!code.includes(oldImage)||!code.includes(oldAudit))throw Error('逐夜图集的显示格式与当前阅读器不兼容。');
+  // Runs with the original atlas JS after document.replaceChild; no closure dependencies.
+  function readerLoadNight(path){
+    const pic=document.getElementById('image'),map=document.getElementById('map');
+    const serial=String((Number(pic.dataset.serial)||0)+1);
+    pic.dataset.serial=serial;
+    const current=()=>pic.dataset.serial===serial&&pic.isConnected;
+    const viewer=pic.parentElement;
+    let hint=viewer.querySelector('[data-reader-note]');
+    if(!hint){
+      hint=document.createElement('div');
+      hint.dataset.readerNote='1';
+      hint.setAttribute('role','status');
+      hint.setAttribute('aria-live','polite');
+      hint.style.cssText='position:absolute;inset:30% 6%;z-index:4;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;color:#dcf4ef;text-align:center;font-size:14px;line-height:1.55;overflow:auto';
+      viewer.append(hint);
+    }
+    viewer.setAttribute('aria-busy','true');
+    viewer.style.aspectRatio='1 / 1';
+    // Never draw the next night's measurement positions on a previous night's image.
+    pic.style.visibility=map.style.visibility='hidden';
+    pic.removeAttribute('src');
+    hint.style.display='flex';
+    hint.textContent='正在载入所选日期与波段的底图…';
+    function failed(){
+      if(!current())return;
+      viewer.setAttribute('aria-busy','false');
+      hint.textContent='此张底图暂时无法载入，仍可查看右侧观测或切换波段。';
+      const button=document.createElement('button');
+      button.type='button';
+      button.textContent='重试此图';
+      button.onclick=()=>readerLoadNight(path);
+      hint.append(button);
+    }
+    Promise.resolve().then(()=>window.Archive.url(path)).then(async url=>{
+      if(!current())return;
+      const preload=new Image();
+      preload.src=url;
+      await preload.decode();
+      if(!current())return;
+      pic.src=url;
+      await pic.decode();
+      if(!current())return;
+      hint.style.display='none';
+      pic.style.visibility=map.style.visibility='visible';
+      viewer.setAttribute('aria-busy','false');
+    }).catch(failed);
+  }
+  return code.replace(oldImage,'readerLoadNight(z.readerImage[band]);')
+             .replace(oldAudit,"'+z.readerAudit+'")
+             +'\n'+readerLoadNight.toString()+'\n';
 }
+
 async function page(){
  const src=scrubBOM(await api.text(key));
  const alias=src.match(/<base\s+href=["']([^"']+)["'][^>]*>/i);
@@ -87,10 +142,14 @@ async function page(){
   if(/^https?:/i.test(u)||a.target==='_blank')a.setAttribute('rel','noopener noreferrer');
  });
  const nodes=[...doc.querySelectorAll('img[src],source[src]')];
- await Promise.all(nodes.map(async n=>{
+ const pictures=[];
+ for(const n of nodes){
   const u=n.getAttribute('src');n.removeAttribute('srcset');
-  if(!u.startsWith('data:image/'))n.setAttribute('src',await assetUrl(source(u,base)));
- }));
+  if(u.startsWith('data:image/'))continue;
+  const path=resolve(u,base)?.path||'';
+  if(direct[path]){n.src=direct[path];continue}
+  n.removeAttribute('src');pictures.push([n,path]);
+ }
  await Promise.all([...doc.querySelectorAll('link[href]')].map(async el=>{
   if(el.rel!=='stylesheet'){el.remove();return}
   const style=doc.createElement('style');style.textContent=await api.text(source(el.getAttribute('href'),base));el.replaceWith(style)
@@ -109,12 +168,48 @@ async function page(){
  const home=text('a','← 候选轨链',bar);home.href='index.html';home.style.cssText='color:#84f3de;font-weight:600;text-decoration:none';
  const back=text('span',filename,bar);back.style.overflowWrap='anywhere';
  const folder=text('span',dir.slice(0,-1).join(' / '),bar);folder.style.cssText='font-size:11px;overflow-wrap:anywhere;opacity:.85';
+ const id=key.match(/^F51-66\/cases\/(\d{3})\//);
+ if(id){
+  const groupRoot='F51-66/cases/'+id[1]+'/';
+  home.href='index.html#'+Number(id[1])+'/images';home.textContent='← 第 '+Number(id[1])+' 组';
+  for(const [suffix,caption]of [['index.html','核验档案'],['影像/index.html','完整图集'],['逐点报告.html','逐点报告']]){
+   const target=groupRoot+suffix;
+   if(!api.has(target))continue;
+   const node=text(target===key?'strong':'a',caption,bar);node.style.color=target===key?'white':'#84f3de';
+   if(target!==key)node.href=api.link(target)
+  }
+  back.remove();folder.remove()
+ }
+ const progress=text('span','',bar);progress.setAttribute('role','status');progress.style.color='#adc6d0';
  doc.body.prepend(bar);
  const icon=doc.createElement('link');icon.rel='icon';icon.href='data:,';doc.head.append(icon);
  if(!doc.title)doc.title=filename;
  document.replaceChild(document.adoptNode(doc.documentElement),document.documentElement);
  for(const {node,code}of scripts){
    const active=document.createElement('script');active.textContent=code;node.replaceWith(active)
+ }
+ // Render the report first. One unavailable exposure must not take down the page.
+ const retryPic=(el,fn)=>{
+    let b=text('button','重试影像');b.type='button';b.style.cssText='padding:7px 10px;margin:6px;border:1px solid #6b9aa8;background:#16323d;color:white;border-radius:4px;cursor:pointer;line-height:1.6;position:relative;z-index:4';
+    el.insertAdjacentElement('afterend',b);b.onclick=()=>{b.remove();fn()}
+ };
+ for(const el of docImages()){
+  if(!el.closest('[data-pair]'))continue;
+  el.onerror=()=>{const src=el.src;if(!el.parentElement.querySelector('button'))retryPic(el,()=>{el.src=src.split('?')[0]+'?retry='+Date.now()})};
+ }
+ function docImages(){return document.querySelectorAll('img')}
+ if(pictures.length){
+  let loaded=0;const failed=new Set();
+  function note(){progress.textContent=loaded===pictures.length?'':'影像 '+loaded+'/'+pictures.length+(failed.size?' · '+failed.size+' 张待重试':'')}
+  async function loadPicture(el,path){
+   failed.delete(el);note();
+   try{
+    el.src=await assetUrl(path);
+    await el.decode();loaded++;
+   }catch(e){failed.add(el);retryPic(el,()=>loadPicture(el,path))}
+   note()
+  }
+  for(const [el,path]of pictures)loadPicture(el,path)
  }
  if(weakHash){
   let id;try{id=decodeURIComponent(weakHash.slice(1))}catch{return}
@@ -189,7 +284,7 @@ async function open(){
  if(!api)throw Error('索引未载入，请保留与首页同级的数据包。');
  if(!key||key.startsWith('/')||key.includes('\\')||dir.some(x=>x==='.'||x==='..'||!x)||/[\u0000-\u001f]/.test(key))throw Error('请选择有效的档案路径。');
  if(key==='index.html'||key==='archive.html'){location.replace(key+weakHash);return}
- byId('fileName').textContent=filename;byId('trail').textContent=key;document.title=filename+' · Pan-STARRS';
+ byId('fileName').textContent=key.endsWith('/影像/index.html')?'正在打开完整图集':filename==='index.html'?'正在打开核验档案':filename;byId('trail').textContent=key;document.title=filename+' · Pan-STARRS';
  if(!api.has(key)){location.replace('archive.html#'+encodeURIComponent(key));return}
  if(kind==='html')await page();else await file()
 }

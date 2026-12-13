@@ -532,7 +532,7 @@ function loadArchive(){
    const body=(await Archive.text(file)).trim(),func=file.startsWith('gallery/')?showArchive:setMapSheet;
    const content=JSON.parse(body.slice(body.indexOf(',')+1,body.lastIndexOf(')')));
    func(n,content)
-  }catch(e){if(cur.number===n&&$('gallerymsg'))$('gallerymsg').textContent='此分册暂时不可用，请稍后刷新重试。'+e.message}
+  }catch(e){if(cur.number===n&&$('gallerymsg'))$('gallerymsg').textContent='部分影像暂未载入，核验档案和其他资料仍然可以打开。'+e.message}
   finally{pendingSheets.delete(file)}
  }
  if(document.querySelector('[data-frame-id]')&&pixels?.n!==n)inject('gallery/'+n+'.js');
@@ -591,7 +591,7 @@ function images(){
  const kinds=[...new Set(gallery.map(v=>v.kind))],day=date(p.t);
  const same=v=>v.utc?.startsWith(day)||v.night===day;
  const visible=gallery.filter(v=>filterImage==='day'?same(v):!filterImage||v.kind===filterImage);
- return `<div class="chapter"><div class="head"><h3>本地影像证据</h3>${href(r.image,'完整图集 ↗')}　${href(r.dossier||r.detail,'核验档案 ↗')}${r.supplement?'　'+href(r.catalog+'续查/index.html','补充影像与留出检验 ↗'):''}</div><p class="note">${r.submission?'浅绿圆圈沿用 PDF 第 3 页的 W84 测量位置。静态参考图上的圆圈表示观测坐标。静态图只供定位。':'静态叠图只供定位。检索区域和标记均按已有档案显示，不代表检出。'}</p>
+ return `<div class="chapter"><div class="head"><h3>影像证据</h3>${href(r.dossier||r.detail,'核验档案 ↗')}　${href(r.image,'完整图集 ↗')}${r.supplement?'　'+href(r.catalog+'续查/index.html','补充影像与留出检验 ↗'):''}</div><p class="note">${r.submission?'浅绿圆圈沿用 PDF 第 3 页的 W84 测量位置。静态参考图上的圆圈表示观测坐标。静态图只供定位。':'静态叠图只供定位。检索区域和标记均按已有档案显示，不代表检出。'}</p>
  <div class="flex"><label for="frame">历元</label><select id="frame">${a.pts.map((v,i)=>`<option value="${i}" ${i===index?'selected':''}>${i+1}　${date(v.t)}　${clock(v.t)}　${v.site}　${esc(v.tr)}</option>`).join('')}</select></div>
  <div class="filters">${[['','全部',gallery.length],['day','所选日期',gallery.filter(same).length],...kinds.map(k=>[k,k,gallery.filter(v=>v.kind===k).length])].map(([k,t,n])=>`<button data-image="${esc(k)}" class="${filterImage===k?'active':''}">${t} ${n}</button>`).join('')}</div>
  <div class="masterMarks"><label><input type="checkbox" id="overlay" checked> 全部显示标记</label><span id="markcount" class="caption"></span><span class="caption">可在图片右上角单独开关。点击图像可放大，归档合成图保留原样。</span></div>
